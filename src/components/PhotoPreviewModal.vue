@@ -475,8 +475,6 @@ onBeforeUnmount(() => {
 
       <button type="button" class="preview-close-btn" @click="emit('close')">×</button>
 
-      <slot />
-
       <div class="preview-toolbar">
         <div class="preview-actions">
           <button type="button" class="preview-btn" @click="zoomOut">-</button>

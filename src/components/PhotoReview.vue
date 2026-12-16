@@ -7,17 +7,14 @@ defineEmits(['decide'])
 </script>
 
 <template>
-  <p v-if="review.status === 'rejected'" class="error">
+  <p class="error">
     {{ review.reasons.map(moderationLabel).join(', ') }}
   </p>
   <details v-if="review.scores">
     <summary>{{ t('Модерация') }}</summary>
     <p>{{ review.model }} · {{ review.version.slice(0, 12) }}</p>
     <p>{{ review.automatic_status === 'approved' ? t('Модель одобрила фото') : t('Модель отклонила фото') }}</p>
-    <p v-if="review.manual_status">
-      {{ review.manual_status === 'approved' ? t('Одобрено модератором') : t('Отклонено модератором') }}
-    </p>
-    <button type="button" class="ghost-btn" :disabled="busy || review.manual_status === 'approved'" @click="$emit('decide', 'approved')">
+    <button type="button" class="ghost-btn" :disabled="busy" @click="$emit('decide', 'approved')">
       {{ t('Одобрить фото') }}
     </button>
     <button type="button" class="ghost-btn" :disabled="busy || review.manual_status === 'rejected'" @click="$emit('decide', 'rejected')">
