@@ -127,6 +127,7 @@ const selectedPhotoIndex = computed(() => {
 
   return photoList.value.findIndex((photo) => Number(photo?.id) === Number(selectedPhoto.value?.id))
 })
+const selectedReview = computed(() => photoList.value[selectedPhotoIndex.value]?.review)
 const canPreviewPrev = computed(() => selectedPhotoIndex.value > 0)
 const canPreviewNext = computed(() => {
   return selectedPhotoIndex.value >= 0 && selectedPhotoIndex.value < photoList.value.length - 1
@@ -1838,12 +1839,9 @@ watch(() => route.params.slug, () => {
               </div>
               <div class="preview-card-meta">
                 <strong class="preview-card-name" :title="tile.photo.original_name || ''">{{ tile.photo.original_name }}</strong>
-                <PhotoReview
-                  v-if="tile.photo.review"
-                  :review="tile.photo.review"
-                  :busy="savingDecision"
-                  @decide="moderate($event, tile.photo.id)"
-                />
+                <p v-if="tile.photo.review?.status === 'rejected'" class="error">
+                  {{ tile.photo.review.reasons.map(moderationLabel).join(', ') }}
+                </p>
                 <div class="thumb-bottom">
                   <span>{{ tile.photo.mime }} · {{ formatSize(tile.photo.size) }}</span>
                   <div class="thumb-actions">
@@ -1905,7 +1903,12 @@ watch(() => route.params.slug, () => {
       @close="closePreview"
       @prev="openPrevPhoto"
       @next="openNextPhoto"
-    />
+    >
+      <div v-if="selectedReview?.scores" class="preview-review">
+        <PhotoReview :review="selectedReview" :busy="savingDecision" @decide="moderate($event, selectedPhoto.id)" />
+        <p v-if="moderationError" class="error">{{ t(moderationError) }}</p>
+      </div>
+    </PhotoPreviewModal>
 
     <div v-if="canEditSeries && showDeleteSeriesModal" class="confirm-overlay" @click.self="closeDeleteSeriesModal">
       <div class="confirm-modal">
@@ -1965,6 +1968,20 @@ watch(() => route.params.slug, () => {
 </template>
 
 <style scoped>
+.preview-review {
+  position: absolute;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: 10px;
+  z-index: 4;
+  max-width: calc(100% - 20px);
+  max-height: 50%;
+  overflow: auto;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+}
+
 .series-page {
   min-height: calc(100vh - 58px);
   padding: 18px;
