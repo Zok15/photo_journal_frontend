@@ -1,6 +1,7 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import TagFilter from '../components/TagFilter.vue'
 import PaginationControls from '../components/PaginationControls.vue'
 import { api } from '../lib/api'
 import { useSeriesPreviewGallery } from '../composables/useSeriesPreviewGallery'
@@ -39,13 +40,7 @@ const MOBILE_PREVIEW_BREAKPOINT = 1100
 const MOBILE_MAX_PREVIEW_TILES = 12
 const DESKTOP_MAX_PREVIEW_TILES = 12
 const MOBILE_SERIES_TAGS_COLLAPSED_COUNT = 6
-const TAG_ROWS_INITIAL = 4
-const TAG_ROWS_STEP = 10
-const visibleTagRows = ref(TAG_ROWS_INITIAL)
-const tagRowsTotal = ref(0)
-const tagVisibleHeight = ref(0)
-const tagsCloudRef = ref(null)
-let tagsLayoutObserver = null
+const tagParents = ref({})
 let authorSuggestBlurTimerId = null
 let searchDebounceTimer = null
 let skipNextRouteReload = false
@@ -81,24 +76,6 @@ const authorSuggestions = computed(() => {
   }
 
   return filteredAuthors.value.slice(0, 8)
-})
-
-const hasHiddenTagRows = computed(() => {
-  return tagRowsTotal.value > visibleTagRows.value
-})
-
-const canCollapseTagRows = computed(() => {
-  return visibleTagRows.value > TAG_ROWS_INITIAL
-})
-
-const tagCloudStyle = computed(() => {
-  if (!hasHiddenTagRows.value || tagVisibleHeight.value <= 0) {
-    return {}
-  }
-
-  return {
-    maxHeight: `${tagVisibleHeight.value}px`,
-  }
 })
 
 function isValidSort(value) {
@@ -288,7 +265,6 @@ function resetFilters() {
   selectedAuthorId.value = ''
   authorSearchInput.value = ''
   showAuthorSuggestions.value = false
-  updateAuthorQuery('')
   loadPublicSeries(1)
 }
 
@@ -321,7 +297,6 @@ function pickAuthorSuggestion(author) {
   selectedAuthorId.value = String(authorId)
   authorSearchInput.value = String(author?.name || '').trim()
   showAuthorSuggestions.value = false
-  updateAuthorQuery(selectedAuthorId.value)
   loadPublicSeries(1)
 }
 
@@ -333,7 +308,6 @@ function applyAuthorSuggestion() {
   if (!authorSuggestions.value.length) {
     if (!authorSearchInput.value.trim() && selectedAuthorId.value) {
       selectedAuthorId.value = ''
-      updateAuthorQuery('')
       loadPublicSeries(1)
     }
     return
@@ -353,25 +327,24 @@ function clearAuthorFilter() {
   selectedAuthorId.value = ''
   authorSearchInput.value = ''
   showAuthorSuggestions.value = false
-  updateAuthorQuery('')
   loadPublicSeries(1)
-}
-
-function updateAuthorQuery(authorId) {
-  const nextQuery = { ...route.query }
-  if (authorId) {
-    nextQuery.author_id = String(authorId)
-  } else {
-    delete nextQuery.author_id
-  }
-  delete nextQuery.page
-
-  router.replace({ query: nextQuery }).catch(() => {})
 }
 
 function syncPageToQuery(targetPage) {
   const currentQuery = route.query || {}
   const nextQuery = { ...currentQuery }
+
+  if (selectedAuthorId.value) {
+    nextQuery.author_id = selectedAuthorId.value
+  } else {
+    delete nextQuery.author_id
+  }
+
+  if (selectedTags.value.length) {
+    nextQuery.tag = selectedTags.value.join(',')
+  } else {
+    delete nextQuery.tag
+  }
 
   if (targetPage > 1) {
     nextQuery.page = String(targetPage)
@@ -448,6 +421,7 @@ async function loadPublicSeries(targetPage = 1, options = {}) {
     previewImageLoaded.value = {}
     page.value = Number(data?.current_page || targetPage)
     lastPage.value = Number(data?.last_page || 1)
+    tagParents.value = data?.tag_parents || {}
     availableTags.value = Array.isArray(data?.available_tags)
       ? data.available_tags.map((tag) => String(tag?.name || '').trim()).filter(Boolean)
       : []
@@ -475,60 +449,6 @@ function goToPage(nextPage) {
   }
 
   loadPublicSeries(nextPage)
-}
-
-function recalcTagRowsLayout() {
-  const container = tagsCloudRef.value
-  if (!container) {
-    tagRowsTotal.value = 0
-    tagVisibleHeight.value = 0
-    return
-  }
-
-  const chips = Array.from(container.querySelectorAll('.tag-chip'))
-  if (!chips.length) {
-    tagRowsTotal.value = 0
-    tagVisibleHeight.value = 0
-    return
-  }
-
-  const rowsByTop = new Map()
-  for (const chip of chips) {
-    const top = chip.offsetTop
-    const bottom = chip.offsetTop + chip.offsetHeight
-    const current = rowsByTop.get(top) || { top, bottom }
-    current.bottom = Math.max(current.bottom, bottom)
-    rowsByTop.set(top, current)
-  }
-
-  const rows = Array.from(rowsByTop.values()).sort((a, b) => a.top - b.top)
-  tagRowsTotal.value = rows.length
-
-  if (rows.length <= visibleTagRows.value) {
-    tagVisibleHeight.value = rows.at(-1)?.bottom || 0
-    return
-  }
-
-  const fullRowsIndex = Math.min(rows.length, visibleTagRows.value) - 1
-  const nextRowIndex = Math.min(rows.length - 1, visibleTagRows.value)
-  const fullBottom = rows[fullRowsIndex]?.bottom || 0
-  const nextRow = rows[nextRowIndex] || null
-
-  if (!nextRow) {
-    tagVisibleHeight.value = fullBottom
-    return
-  }
-
-  const nextRowHeight = nextRow.bottom - nextRow.top
-  tagVisibleHeight.value = Math.round(fullBottom + nextRowHeight * 0.45)
-}
-
-function expandTagRows() {
-  visibleTagRows.value += TAG_ROWS_STEP
-}
-
-function collapseTagRows() {
-  visibleTagRows.value = TAG_ROWS_INITIAL
 }
 
 function normalizeSort(value) {
@@ -570,21 +490,7 @@ function applyFiltersFromQuery(query = {}) {
   showAuthorSuggestions.value = false
 }
 
-onMounted(() => {
-  tagsLayoutObserver = new ResizeObserver(() => {
-    recalcTagRowsLayout()
-  })
-  if (tagsCloudRef.value) {
-    tagsLayoutObserver.observe(tagsCloudRef.value)
-  }
-})
-
 onBeforeUnmount(() => {
-  if (tagsLayoutObserver) {
-    tagsLayoutObserver.disconnect()
-    tagsLayoutObserver = null
-  }
-
   if (authorSuggestBlurTimerId !== null) {
     clearTimeout(authorSuggestBlurTimerId)
     authorSuggestBlurTimerId = null
@@ -598,12 +504,12 @@ onBeforeUnmount(() => {
 watch(
   () => route.fullPath,
   () => {
-    applyFiltersFromQuery(route.query)
     if (skipNextRouteReload) {
       skipNextRouteReload = false
       return
     }
 
+    applyFiltersFromQuery(route.query)
     loadPublicSeries(page.value || 1, { fromRoute: true })
   },
   { immediate: true },
@@ -628,10 +534,6 @@ watch(searchInput, (value) => {
   }, 300)
 })
 
-watch([availableTags, visibleTagRows], async () => {
-  await nextTick()
-  recalcTagRowsLayout()
-}, { immediate: true })
 </script>
 
 <template>
@@ -733,41 +635,7 @@ watch([availableTags, visibleTagRows], async () => {
 
           <section class="filter-group">
             <h3>{{ t('Теги') }}</h3>
-            <div class="tags-cloud-shell" :class="{ 'tags-cloud-shell--with-collapse': canCollapseTagRows }">
-              <div
-                ref="tagsCloudRef"
-                class="chip-row tags-cloud"
-                :class="{ 'tags-cloud--collapsed': hasHiddenTagRows }"
-                :style="tagCloudStyle"
-              >
-                <button
-                  v-for="tag in availableTags"
-                  :key="tag"
-                  type="button"
-                  class="chip tag-chip"
-                  :class="{ active: selectedTags.includes(tag) }"
-                  @click="toggleTag(tag)"
-                >
-                  #{{ tag }}
-                </button>
-              </div>
-
-              <div v-if="hasHiddenTagRows" class="tags-fade-overlay"></div>
-              <div v-if="canCollapseTagRows" class="chip-row tags-collapse-row">
-                <button type="button" class="tags-expand-btn tags-collapse-btn" :title="t('Свернуть')" @click="collapseTagRows">
-                  <span class="tags-chevron tags-chevron--up" aria-hidden="true"></span>
-                </button>
-              </div>
-              <button
-                v-if="hasHiddenTagRows"
-                type="button"
-                class="tags-expand-btn"
-                :title="t('Показать ещё')"
-                @click="expandTagRows"
-              >
-                <span class="tags-chevron tags-chevron--down" aria-hidden="true"></span>
-              </button>
-            </div>
+            <TagFilter :tags="availableTags" :parents="tagParents" :selected="selectedTags" @toggle="toggleTag" />
           </section>
 
           <button v-if="hasActiveFilters" type="button" class="ghost-btn reset-btn" @click="resetFilters">
@@ -1085,117 +953,6 @@ watch([availableTags, visibleTagRows], async () => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.tags-cloud-shell {
-  position: relative;
-  padding-bottom: 34px;
-}
-
-.tags-cloud-shell--with-collapse {
-  padding-bottom: 66px;
-}
-
-.tags-cloud {
-  transition: max-height 0.24s ease;
-}
-
-.tags-cloud--collapsed {
-  overflow: hidden;
-}
-
-.tags-fade-overlay {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 34px;
-  height: 96px;
-  pointer-events: none;
-  background:
-    linear-gradient(
-      to bottom,
-      rgba(247, 248, 244, 0.04) 0%,
-      rgba(247, 248, 244, 0.72) 54%,
-      rgba(247, 248, 244, 0.98) 100%
-    );
-}
-
-.tags-expand-btn {
-  position: absolute;
-  left: 50%;
-  bottom: 8px;
-  transform: translateX(-50%);
-  width: 34px;
-  height: 22px;
-  border: 0;
-  border-radius: 999px;
-  background: #eef3ed;
-  color: #4f6354;
-  padding: 0;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  overflow: visible;
-  z-index: 2;
-}
-
-.tags-expand-btn::before {
-  content: '';
-  position: absolute;
-  inset: -10px;
-  border-radius: 999px;
-  background: rgba(170, 205, 185, 0.72);
-  filter: blur(12px);
-  z-index: -1;
-  pointer-events: none;
-}
-
-.tags-expand-btn:hover {
-  background: #eef3ed;
-}
-
-.tags-expand-btn:hover::before {
-  background: rgba(170, 205, 185, 0.86);
-}
-
-.tags-chevron {
-  width: 9px;
-  height: 9px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  border-radius: 2px;
-  display: block;
-}
-
-.tags-chevron--down {
-  transform: rotate(45deg) translate(-1px, -1px);
-}
-
-.tags-chevron--up {
-  transform: rotate(-135deg) translate(-1px, -1px);
-}
-
-.tags-collapse-row {
-  position: absolute;
-  left: 50%;
-  bottom: 40px;
-  transform: translateX(-50%);
-  margin: 0;
-  justify-content: center;
-  z-index: 2;
-}
-
-.tags-collapse-btn {
-  position: static;
-  transform: none;
-  width: 34px;
-  height: 22px;
-  background: #eef3ed;
-}
-
-.tags-collapse-btn:hover {
-  background: #eef3ed;
 }
 
 .reset-btn {

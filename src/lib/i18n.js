@@ -278,6 +278,8 @@ const en = {
   'Пт': 'Fr',
   'Сб': 'Sa',
   'Вс': 'Su',
+  'Убрать #{tag}': 'Remove #{tag}',
+  'Подтеги «{name}»': 'Subtags of {name}',
   'Поиск по тегам': 'Search tags',
   'Найти тег...': 'Find tag...',
   'Нет тегов': 'No tags',
