@@ -34,6 +34,10 @@ export function deleteSeriesPhoto(seriesKey, photoId) {
   return api.delete(`/series/${seriesKey}/photos/${photoId}`)
 }
 
+export function deleteRejectedPhotos(seriesKey, photoIds) {
+  return api.delete(`/series/${seriesKey}/photos/rejected`, { data: { photo_ids: photoIds } })
+}
+
 export function renameSeriesPhoto(seriesKey, photoId, originalName) {
   return api.patch(`/series/${seriesKey}/photos/${photoId}`, {
     original_name: originalName,
@@ -60,4 +64,12 @@ export function addSeriesTags(seriesKey, tags) {
 
 export function removeSeriesTag(seriesKey, tagId) {
   return api.delete(`/series/${seriesKey}/tags/${tagId}`)
+}
+
+export function rejectSeriesAsAdmin(seriesKey) {
+  return api.post(`/admin/series/${seriesKey}/reject`)
+}
+
+export function reviewSeriesPhoto(seriesKey, photoId, status) {
+  return api.patch(`/admin/series/${seriesKey}/photos/${photoId}/moderation`, { status })
 }

@@ -20,6 +20,11 @@ describe('requestCache', () => {
     expect(shouldCacheRequest('get', '/series/spring-25', {})).toBe(true)
   })
 
+  it('invalidates series data after moderation', () => {
+    expect(shouldInvalidateSeriesCache('patch', '/admin/series/a/photos/1/moderation')).toBe(true)
+    expect(shouldInvalidateSeriesCache('post', '/admin/series/a/reject')).toBe(true)
+  })
+
   it('invalidates cache for tags write endpoints', () => {
     expect(shouldInvalidateSeriesCache('patch', '/tags/10')).toBe(true)
     expect(shouldInvalidateSeriesCache('post', '/tags')).toBe(true)

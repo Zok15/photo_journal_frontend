@@ -128,5 +128,5 @@ export function shouldInvalidateSeriesCache(method, url) {
   }
 
   const path = normalizePath(url)
-  return /^\/series(?:\/|$)/.test(path) || /^\/tags(?:\/|$)/.test(path)
+  return /^\/(?:admin\/)?series(?:\/|$)/.test(path) || /^\/tags(?:\/|$)/.test(path)
 }

@@ -1,4 +1,5 @@
 <script setup>
+import { moderationLabel } from '../lib/moderation'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useRoute, useRouter } from 'vue-router'
@@ -1729,7 +1730,7 @@ function toggleMobileFilters() {
                   :key="`${item.id}-${label}`"
                   class="tag-chip tag-chip--moderation"
                 >
-                  #{{ label }}
+                  {{ moderationLabel(label) }}
                 </span>
               </div>
             </article>

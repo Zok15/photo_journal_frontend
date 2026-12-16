@@ -1,7 +1,9 @@
 <script setup>
+import { moderationLabel } from '../lib/moderation'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { formatValidationErrorMessage } from '../lib/formErrors'
+import PhotoReview from '../components/PhotoReview.vue'
 import LazyPhotoThumb from '../components/LazyPhotoThumb.vue'
 import PhotoPreviewModal from '../components/PhotoPreviewModal.vue'
 import { seriesPath, seriesSlugOrId } from '../lib/seriesPath'
@@ -15,9 +17,12 @@ import { useSeriesTags } from '../composables/useSeriesTags'
 import {
   deleteSeries as deleteSeriesRequest,
   deleteSeriesPhoto,
+  deleteRejectedPhotos,
   getPublicSeries,
   getSeries,
   publishSeriesAsAdmin,
+  rejectSeriesAsAdmin,
+  reviewSeriesPhoto,
   refreshSeriesAutoTags,
   renameSeriesPhoto,
   reorderSeriesPhotos,
@@ -63,8 +68,7 @@ const deletingSeries = ref(false)
 const deleteSeriesError = ref('')
 
 // Состояние удаления отдельной фотографии.
-const showDeletePhotoModal = ref(false)
-const photoToDelete = ref(null)
+const photosToDelete = ref([])
 const deletingPhoto = ref(false)
 const deletePhotoError = ref('')
 
@@ -84,9 +88,9 @@ const refreshTagsError = ref('')
 const refreshTagsInfo = ref('')
 
 // Состояние админской публикации серии.
-const adminPublishError = ref('')
-const adminPublishInfo = ref('')
-const publishingByAdmin = ref(false)
+const moderationError = ref('')
+const moderationInfo = ref('')
+const savingDecision = ref(false)
 
 // Версия URL нужна для принудительного обновления картинок через cache busting.
 const photoUrlVersion = ref(0)
@@ -140,8 +144,7 @@ const canEditSeries = computed(() => {
 // Модератору показываем дополнительные moderation-данные.
 const canViewModerationTags = computed(() => Boolean(currentUser.value?.can_moderate))
 
-// Нормализуем теги и сортируем их по имени,
-// чтобы отображение было стабильным и предсказуемым.
+// Сохраняем порядок ручных и ранжированных автотегов из API.
 const seriesTags = computed(() => {
   const tags = (item.value?.tags || [])
     .map((tag) => ({
@@ -150,7 +153,7 @@ const seriesTags = computed(() => {
     }))
     .filter((tag) => tag.id > 0 && tag.name)
 
-  return tags.sort((a, b) => a.name.localeCompare(b.name))
+  return tags
 })
 const showPendingTagsHint = computed(() => {
   return Number(item.value?.photos_count || 0) > 0 && seriesTags.value.length === 0
@@ -182,6 +185,8 @@ function mergeSeriesPayload(next) {
   if (!item.value) {
     return next
   }
+
+  if (next.id !== item.value.id) return next
 
   return {
     ...item.value,
@@ -222,6 +227,7 @@ async function pollSeriesStatusTick() {
   try {
     const loaded = await loadSeries({ silent: true, statusOnly: true })
     if (publicationStatus(item.value) !== 'pending_moderation') {
+      await loadSeries({ silent: true, includePhotos: true })
       return
     }
 
@@ -938,7 +944,7 @@ function openNextPhoto() {
 // Глобальные клавиши страницы: Escape закрывает открытые окна,
 // стрелки листают фотографии в preview.
 function onKeydown(event) {
-  if (event.key === 'Escape' && showDeletePhotoModal.value) {
+  if (event.key === 'Escape' && photosToDelete.value.length) {
     closeDeletePhotoModal()
     return
   }
@@ -1163,22 +1169,16 @@ function closeDeleteSeriesModal() {
   deleteSeriesError.value = ''
 }
 
-// Готовим модалку удаления фото.
-function openDeletePhotoModal(photo) {
-  if (!photo) return
-  photoToDelete.value = photo
-  showDeletePhotoModal.value = true
+function openDeletePhotoModal(photos) {
+  if (!canEditSeries.value || !photos.length || deletingPhoto.value) return
+  photosToDelete.value = [...photos]
+  moderationError.value = ''
   deletePhotoError.value = ''
 }
 
-// `force` нужен для сценария успешного удаления, когда модалку надо закрыть гарантированно.
-function closeDeletePhotoModal(force = false) {
-  if (deletingPhoto.value && !force) {
-    return
-  }
-
-  photoToDelete.value = null
-  showDeletePhotoModal.value = false
+function closeDeletePhotoModal() {
+  if (deletingPhoto.value) return
+  photosToDelete.value = []
   deletePhotoError.value = ''
 }
 
@@ -1240,6 +1240,9 @@ async function uploadPhotos() {
         formData.append('photos[]', file)
       }
 
+      if (start + chunk.length < optimizedFiles.length) {
+        formData.append('defer_post_upload_jobs', '1')
+      }
       const { data } = await uploadSeriesPhotos(seriesKey, formData)
       failedUploads.push(...(data?.photos_failed || []))
     }
@@ -1261,60 +1264,42 @@ async function uploadPhotos() {
   }
 }
 
-// Здесь удаление еще не происходит — только открываем подтверждение.
-async function deletePhoto(photo) {
-  if (!item.value || !photo || !canEditSeries.value) return
-  openDeletePhotoModal(photo)
-}
-
-// Реальное удаление фото после подтверждения в модалке.
 async function confirmDeletePhoto() {
-  if (!item.value || !photoToDelete.value || !canEditSeries.value) return
   const seriesKey = currentSeriesKey()
-  if (!seriesKey) return
+  const ids = photosToDelete.value.map(photo => photo.id)
+  if (!seriesKey || !ids.length || !canEditSeries.value || deletingPhoto.value) return
 
-  const deletedPhotoId = Number(photoToDelete.value.id)
-  let deleted = false
   deletingPhoto.value = true
   deletePhotoError.value = ''
-
   try {
-    await deleteSeriesPhoto(seriesKey, deletedPhotoId)
-    deleted = true
-  } catch (e) {
-    deletePhotoError.value = e?.response?.data?.message || t('Не удалось удалить фото.')
+    if (ids.length > 1) {
+      await deleteRejectedPhotos(seriesKey, ids)
+    } else {
+      await deleteSeriesPhoto(seriesKey, ids[0])
+    }
+  } catch (error) {
+    if (error.response?.status === 409) {
+      photosToDelete.value = []
+      moderationError.value = 'Список отклонённых фото изменился. Проверьте его ещё раз.'
+      await loadSeries({ silent: true })
+    } else {
+      deletePhotoError.value = 'Не удалось удалить фото.'
+    }
+    return
   } finally {
     deletingPhoto.value = false
   }
 
-  if (!deleted) {
-    return
+  closeDeletePhotoModal()
+  if (currentSeriesKey() !== seriesKey) return
+  const removed = new Set(ids)
+  if (removed.has(selectedPhoto.value?.id)) closePreview()
+  item.value.photos = item.value.photos.filter(photo => !removed.has(photo.id))
+  item.value.blocked_photos = item.value.blocked_photos?.filter(photo => !removed.has(photo.id))
+  item.value.photos_count = Math.max(0, item.value.photos_count - removed.size)
+  if (!await loadSeries({ silent: true })) {
+    moderationError.value = 'Не удалось обновить серию.'
   }
-
-  closeDeletePhotoModal(true)
-
-  // Если удалили фото, которое было открыто в preview, закрываем модалку.
-  if (selectedPhoto.value?.id === deletedPhotoId) {
-    closePreview()
-  }
-
-  // Apply immediate UI update so modal/list do not depend on follow-up reload.
-  if (item.value) {
-    const currentPhotos = Array.isArray(item.value.photos) ? item.value.photos : []
-    const nextPhotos = currentPhotos.filter((photo) => Number(photo?.id) !== deletedPhotoId)
-    const currentCount = Number(item.value.photos_count)
-    const nextCount = Number.isFinite(currentCount)
-      ? Math.max(0, currentCount - 1)
-      : nextPhotos.length
-
-    item.value = {
-      ...item.value,
-      photos: nextPhotos,
-      photos_count: nextCount,
-    }
-  }
-
-  loadSeries({ silent: true }).catch(() => {})
 }
 
 // Переименование пока реализовано через системный `prompt`.
@@ -1376,18 +1361,14 @@ async function refreshAutoTags() {
     const failed = Number(data?.data?.failed || 0)
     const tagsCount = Number(data?.data?.tags_count || 0)
     const visionEnabled = Boolean(data?.data?.vision_enabled)
-    const visionHealthy = Boolean(data?.data?.vision_healthy)
 
-    refreshTagsInfo.value = failed > 0
-      ? t('Теги обновлены для {processed} фото, ошибок: {failed}.', { processed, failed })
-      : t('Теги обновлены для {processed} фото.', { processed })
-
-    if (tagsCount === 0) {
-      if (!visionEnabled) {
-        refreshTagsInfo.value = `${refreshTagsInfo.value} ${t('Vision-теггер выключен (VISION_TAGGER_ENABLED=false).')}`
-      } else if (!visionHealthy) {
-        refreshTagsInfo.value = `${refreshTagsInfo.value} ${t('Vision-теггер недоступен по сети.')}`
-      }
+    if (failed > 0) {
+      refreshTagsError.value = t('Теги не обновлены. Ошибок при обработке фото: {failed}.', { failed })
+      return
+    }
+    refreshTagsInfo.value = t('Теги обновлены для {processed} фото.', { processed })
+    if (tagsCount === 0 && !visionEnabled) {
+      refreshTagsInfo.value += ' ' + t('Vision-теггер выключен (VISION_TAGGER_ENABLED=false).')
     }
 
     // После пересчета перечитываем серию, чтобы UI отобразил новые теги и статусы.
@@ -1399,29 +1380,30 @@ async function refreshAutoTags() {
   }
 }
 
-// Админская публикация серии в обход обычного пользовательского сценария.
-async function adminPublishSeries() {
-  if (!canAdminPublishSeries.value) {
-    return
-  }
+async function moderate(action, photoId) {
+  const key = currentSeriesKey()
+  if (!key || !canViewModerationTags.value || savingDecision.value) return
+  if (action === 'reject' && !window.confirm(t('Отклонить эту серию?'))) return
 
-  const seriesKey = currentSeriesKey()
-  if (!seriesKey) {
-    return
-  }
-
-  publishingByAdmin.value = true
-  adminPublishError.value = ''
-  adminPublishInfo.value = ''
-
+  savingDecision.value = true
+  moderationError.value = ''
+  moderationInfo.value = ''
   try {
-    const { data } = await publishSeriesAsAdmin(seriesKey)
-    item.value = mergeSeriesPayload(data?.data || null)
-    adminPublishInfo.value = t('Серия опубликована админом.')
-  } catch (e) {
-    adminPublishError.value = e?.response?.data?.message || t('Не удалось опубликовать серию.')
+    if (photoId) {
+      await reviewSeriesPhoto(key, photoId, action)
+    } else if (action === 'publish') {
+      await publishSeriesAsAdmin(key)
+      moderationInfo.value = 'Серия опубликована админом.'
+    } else {
+      await rejectSeriesAsAdmin(key)
+    }
+    if (!await loadSeries({ silent: true, includePhotos: true })) {
+      moderationError.value = 'Не удалось обновить серию.'
+    }
+  } catch {
+    moderationError.value = 'Не удалось сохранить решение.'
   } finally {
-    publishingByAdmin.value = false
+    savingDecision.value = false
   }
 }
 
@@ -1519,7 +1501,7 @@ async function loadProfileMeta() {
     return
   }
 
-  if (currentUser.value?.id) {
+  if (typeof currentUser.value?.can_moderate === 'boolean') {
     return
   }
 
@@ -1561,6 +1543,7 @@ onBeforeUnmount(() => {
 // Если пользователь перешел на другую серию, не размонтируя компонент,
 // сбрасываем состояние, привязанное к предыдущей серии, и загружаем новую.
 watch(() => route.params.slug, () => {
+  closeDeletePhotoModal()
   stopStatusPolling()
   stopTagsPolling()
   openExifByPhotoId.value = {}
@@ -1596,7 +1579,7 @@ watch(() => route.params.slug, () => {
               </span>
             </p>
           </div>
-          <div v-if="canEditSeries || canAdminPublishSeries" class="series-actions">
+          <div v-if="canEditSeries || canViewModerationTags" class="series-actions">
             <button
               v-if="canEditSeries"
               type="button"
@@ -1631,10 +1614,19 @@ watch(() => route.params.slug, () => {
               v-if="canAdminPublishSeries"
               type="button"
               class="ghost-btn"
-              :disabled="publishingByAdmin"
-              @click="adminPublishSeries"
+              :disabled="savingDecision"
+              @click="moderate('publish')"
             >
-              {{ publishingByAdmin ? t('Публикуем...') : t('Опубликовать (админ)') }}
+              {{ t('Опубликовать (админ)') }}
+            </button>
+            <button
+              v-if="canViewModerationTags && ['published', 'pending_moderation'].includes(publicationStatus(item))"
+              type="button"
+              class="ghost-btn"
+              :disabled="savingDecision"
+              @click="moderate('reject')"
+            >
+              {{ t('Отклонить серию') }}
             </button>
             <button
               v-if="canEditSeries"
@@ -1658,9 +1650,29 @@ watch(() => route.params.slug, () => {
         </header>
 
         <p v-if="item.description" class="series-description">{{ item.description }}</p>
-        <p v-if="item.moderation_reason && publicationStatus(item) === 'rejected'" class="error">{{ item.moderation_reason }}</p>
-        <p v-if="adminPublishError" class="error">{{ adminPublishError }}</p>
-        <p v-else-if="adminPublishInfo" class="hint">{{ adminPublishInfo }}</p>
+        <p v-if="item.moderation_reason === 'moderation_unavailable' || (item.moderation_reason && publicationStatus(item) === 'rejected')" class="error">{{ moderationLabel(item.moderation_reason) }}</p>
+        <details v-if="item.blocked_photos?.length && publicationStatus(item) === 'rejected'" class="error">
+          <summary>{{ t('Отклонено фото: {count}', { count: item.blocked_photos.length }) }}</summary>
+          <button
+            v-if="canEditSeries && item.blocked_photos.length > 1"
+            type="button"
+            class="danger-btn delete-rejected"
+            :disabled="deletingPhoto || savingDecision"
+            @click="openDeletePhotoModal(item.blocked_photos)"
+          >
+            {{ t('Удалить все отклонённые фото') }}
+          </button>
+          <div v-for="photo in item.blocked_photos" :key="photo.id" class="blocked-photo">
+            <img :src="resolvedPhotoUrl(photo)" :alt="photo.original_name" loading="lazy" class="blocked-thumb" />
+            <div>
+              {{ photo.original_name }} · #{{ photo.id }}
+              <PhotoReview v-if="photo.review" :review="photo.review" :busy="savingDecision" @decide="moderate($event, photo.id)" />
+            </div>
+            <button v-if="canEditSeries" type="button" class="ghost-btn" @click="openDeletePhotoModal([photo])">{{ t('Удалить') }}</button>
+          </div>
+        </details>
+        <p v-if="moderationError" class="error">{{ t(moderationError) }}</p>
+        <p v-else-if="moderationInfo" class="hint">{{ t(moderationInfo) }}</p>
         <div class="series-tags">
           <span v-for="tag in seriesTags" :key="tag.id" class="series-tag">
             #{{ tag.name }}
@@ -1720,7 +1732,7 @@ watch(() => route.params.slug, () => {
             :key="label"
             class="series-tag series-tag--moderation"
           >
-            #{{ label }}
+            {{ moderationLabel(label) }}
           </span>
         </p>
         <p v-if="refreshTagsError" class="error">{{ refreshTagsError }}</p>
@@ -1799,6 +1811,7 @@ watch(() => route.params.slug, () => {
               :key="tile.photo.id"
               class="preview-card"
               :class="{
+                'preview-card--rejected': tile.photo.review?.status === 'rejected',
                 'preview-card--dragging': draggingPhotoId === tile.photo.id,
                 'preview-card--drag-over': dragOverPhotoId === tile.photo.id,
               }"
@@ -1825,6 +1838,12 @@ watch(() => route.params.slug, () => {
               </div>
               <div class="preview-card-meta">
                 <strong class="preview-card-name" :title="tile.photo.original_name || ''">{{ tile.photo.original_name }}</strong>
+                <PhotoReview
+                  v-if="tile.photo.review"
+                  :review="tile.photo.review"
+                  :busy="savingDecision"
+                  @decide="moderate($event, tile.photo.id)"
+                />
                 <div class="thumb-bottom">
                   <span>{{ tile.photo.mime }} · {{ formatSize(tile.photo.size) }}</span>
                   <div class="thumb-actions">
@@ -1848,7 +1867,7 @@ watch(() => route.params.slug, () => {
                       {{ isPhotoDownloading(currentSeriesKey(), tile.photo.id) ? '…' : '⤓' }}
                     </button>
                     <button v-if="canEditSeries" type="button" class="icon-ghost-btn" :title="t('Переименовать')" @click.stop="renamePhoto(tile.photo)">✎</button>
-                    <button v-if="canEditSeries" type="button" class="icon-ghost-btn" :title="t('Удалить')" @click.stop="deletePhoto(tile.photo)">🗑</button>
+                    <button v-if="canEditSeries" type="button" class="icon-ghost-btn" :title="t('Удалить')" @click.stop="openDeletePhotoModal([tile.photo])">🗑</button>
                   </div>
                 </div>
                 <div
@@ -1908,16 +1927,29 @@ watch(() => route.params.slug, () => {
       </div>
     </div>
 
-    <div v-if="canEditSeries && showDeletePhotoModal" class="confirm-overlay" @click.self="closeDeletePhotoModal">
+    <div v-if="canEditSeries && photosToDelete.length" class="confirm-overlay" @click.self="closeDeletePhotoModal">
       <div class="confirm-modal">
-        <h2>{{ t('Удалить фото?') }}</h2>
-        <p>
+        <h2>{{ photosToDelete.length > 1 ? t('Удалить все отклонённые фото?') : t('Удалить фото?') }}</h2>
+        <div class="delete-previews">
+          <img
+            v-for="photo in photosToDelete"
+            :key="photo.id"
+            :src="resolvedPhotoUrl(photo)"
+            :alt="photo.original_name"
+            :title="photo.original_name"
+            class="blocked-thumb"
+            loading="lazy"
+          />
+        </div>
+        <p v-if="photosToDelete.length > 1">
+          {{ t('Будет удалено фото: {count}. Восстановить их будет невозможно.', { count: photosToDelete.length }) }}
+        </p>
+        <p v-else>
           {{ t('Фото') }}
-          <strong>{{ photoToDelete?.original_name || `#${photoToDelete?.id || ''}` }}</strong>
+          <strong>{{ photosToDelete[0].original_name || `#${photosToDelete[0].id}` }}</strong>
           {{ t('будет удалено без возможности восстановления.') }}
         </p>
-
-        <p v-if="deletePhotoError" class="error">{{ deletePhotoError }}</p>
+        <p v-if="deletePhotoError" class="error">{{ t(deletePhotoError) }}</p>
 
         <div class="confirm-actions">
           <button type="button" class="danger-btn" :disabled="deletingPhoto" @click="confirmDeletePhoto">
@@ -2282,6 +2314,37 @@ watch(() => route.params.slug, () => {
   height: 100%;
   object-fit: contain;
 }
+
+.delete-rejected {
+  margin-top: 12px;
+}
+
+.blocked-photo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+
+.blocked-thumb {
+  width: 72px;
+  height: 56px;
+  border-radius: 6px;
+  background: #e9eee8;
+  object-fit: contain;
+}
+
+.delete-previews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 32vh;
+  overflow-y: auto;
+}
+
+.preview-card--rejected { outline: 2px solid #bb3636; }
 
 .preview-card-meta {
   position: relative;
