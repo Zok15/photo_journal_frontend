@@ -1,4 +1,6 @@
 <script setup>
+import FolderPicker from '../components/FolderPicker.vue'
+import { folders, loadFolders } from '../lib/folders'
 import { moderationLabel } from '../lib/moderation'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -33,6 +35,7 @@ import { getProfile } from '../services/profileService'
 
 const route = useRoute()
 const router = useRouter()
+const folderPicker = ref(null)
 const {
   downloadPhotoOriginal: downloadSeriesPhoto,
   downloadProgressText,
@@ -1193,6 +1196,7 @@ async function deleteSeries() {
 
   try {
     await deleteSeriesRequest(seriesKey)
+    loadFolders()
     showDeleteSeriesModal.value = false
     await router.push('/series')
   } catch (e) {
@@ -1580,6 +1584,7 @@ watch(() => route.params.slug, () => {
             </p>
           </div>
           <div v-if="canEditSeries || canViewModerationTags" class="series-actions">
+            <button v-if="canEditSeries && folders.length" type="button" class="ghost-btn" @click="folderPicker.open(item.id)">{{ t('Папки') }}</button>
             <button
               v-if="canEditSeries"
               type="button"
@@ -1959,6 +1964,7 @@ watch(() => route.params.slug, () => {
       </div>
     </div>
   </div>
+  <FolderPicker ref="folderPicker" />
 </template>
 
 <style scoped>

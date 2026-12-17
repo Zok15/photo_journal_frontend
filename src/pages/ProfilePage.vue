@@ -1,4 +1,5 @@
 <script setup>
+import FolderSettings from '../components/FolderSettings.vue'
 import { onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { api } from '../lib/api'
@@ -121,6 +122,7 @@ onMounted(() => {
           <RouterLink class="ghost-btn" to="/series">{{ t('Назад') }}</RouterLink>
         </div>
       </form>
+      <FolderSettings v-if="!loading" />
     </div>
   </div>
 </template>

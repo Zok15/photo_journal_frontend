@@ -1,4 +1,6 @@
 <script setup>
+import FolderPicker from '../components/FolderPicker.vue'
+import { folders, loadFolders, unfiledCount } from '../lib/folders'
 import { moderationLabel } from '../lib/moderation'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -49,6 +51,25 @@ const MOBILE_SERIES_TAGS_COLLAPSED_COUNT = 6
 
 const route = useRoute()
 const router = useRouter()
+const folderPicker = ref(null)
+const checkedSeries = ref([])
+const folder = computed(() => /^(none|[1-9][0-9]*)$/.test(route.query.folder) ? route.query.folder : undefined)
+const folderLinks = computed(() => [
+  { value: undefined, name: t('Все серии') },
+  ...folders.value.map(f => ({ value: String(f.id), name: f.name, count: f.series_count })),
+  { value: 'none', name: t('Без папки'), count: unfiledCount.value },
+])
+const folderTitle = computed(() => folder.value === 'none'
+  ? t('Без папки')
+  : folders.value.find(f => f.id === Number(folder.value))?.name)
+
+function foldersSaved() {
+  checkedSeries.value = []
+  if (!folder.value) return
+  loadAvailableTags()
+  loadSeries(page.value)
+}
+
 const {
   downloadProgressText,
   downloadSeries,
@@ -254,6 +275,7 @@ const calendarCells = computed(() => {
 
 function buildQueryState() {
   const query = {}
+  if (folder.value) query.folder = folder.value
 
   const searchValue = search.value.trim()
   if (searchValue) query.search = searchValue
@@ -879,6 +901,7 @@ async function createSeries() {
 
     const formData = new FormData()
     formData.append('title', createTitle.value)
+    if (folder.value && folder.value !== 'none') formData.append('folder_ids[]', folder.value)
 
     if (createDescription.value.trim()) {
       formData.append('description', createDescription.value)
@@ -893,6 +916,7 @@ async function createSeries() {
     }
 
     const { data } = await api.post('/series', formData)
+    loadFolders()
     failedUploads.push(...(data?.photos_failed || []))
 
     const createdSeriesKey = seriesSlugOrId(data)
@@ -951,6 +975,7 @@ async function loadSeries(targetPage = 1, options = {}) {
 
   try {
     const params = {
+      folder: folder.value,
       per_page: 10,
       page: targetPage,
     }
@@ -1021,6 +1046,11 @@ async function loadSeries(targetPage = 1, options = {}) {
         return merged
       })
     } else {
+      if (folder.value && targetPage > data.last_page) {
+        page.value = data.last_page
+        return
+      }
+      checkedSeries.value = checkedSeries.value.filter(id => items.some(item => item.id === id))
       const previousItems = series.value
       const previousPreviewSignature = buildSeriesPreviewSignature(previousItems)
       const nextPreviewSignature = buildSeriesPreviewSignature(items)
@@ -1086,13 +1116,16 @@ async function loadProfileMeta() {
 }
 
 async function loadAvailableTags() {
+  const requestedFolder = folder.value
   try {
     const { data } = await api.get('/tags', {
       params: {
         limit: 500,
+        folder: requestedFolder,
       },
     })
 
+    if (requestedFolder !== folder.value) return
     tagParents.value = data?.tag_parents || {}
     fetchedTags.value = (Array.isArray(data?.data) ? data.data : [])
       .map((tag) => String(tag?.name || '').trim())
@@ -1121,6 +1154,13 @@ onBeforeUnmount(() => {
 
   window.removeEventListener('pointerdown', onGlobalPointerDown)
   window.removeEventListener('keydown', onGlobalKeyDown)
+})
+
+watch(folder, () => {
+  checkedSeries.value = []
+  fetchedTags.value = []
+  tagParents.value = {}
+  loadAvailableTags()
 })
 
 watch(() => route.query, (query) => {
@@ -1185,9 +1225,12 @@ function toggleMobileFilters() {
   <div class="journal-page">
     <div class="journal-shell">
       <header class="journal-header">
-        <h1>{{ journalTitle || '\u00A0' }}</h1>
+        <h1>{{ folderTitle || journalTitle || '\u00A0' }}</h1>
 
         <div class="header-actions">
+          <button v-if="checkedSeries.length" type="button" class="ghost-btn" @click="folderPicker.open(checkedSeries)">
+            {{ t('Добавить в папки') }} ({{ checkedSeries.length }})
+          </button>
           <button v-if="canCreateSeries" type="button" class="primary-btn" @click="showCreateForm = !showCreateForm">
             {{ showCreateForm ? t('Закрыть форму') : t('Новая серия') }}
           </button>
@@ -1329,6 +1372,21 @@ function toggleMobileFilters() {
             </div>
           </section>
 
+          <nav class="filter-group" aria-labelledby="journal-folders">
+            <h3 id="journal-folders">{{ t('Папки') }}</h3>
+            <RouterLink
+              v-for="link in folderLinks"
+              :key="link.value ?? 'all'"
+              class="folder-link"
+              :to="{ path: '/series', query: { folder: link.value } }"
+              :aria-current-value="folder === link.value ? 'page' : 'false'"
+              @click="showMobileFilters = false"
+            >
+              <span>{{ link.name }}</span>
+              <small v-if="link.count != null">{{ link.count }}</small>
+            </RouterLink>
+          </nav>
+
           <section class="filter-group">
             <h3>{{ t('Теги') }}</h3>
             <TagFilter :tags="availableTags" :parents="tagParents" :selected="selectedTags" @toggle="toggleTag" />
@@ -1402,11 +1460,14 @@ function toggleMobileFilters() {
               <header class="series-card-header">
                 <div class="series-card-heading">
                   <h3>
+                    <input v-if="folders.length" v-model="checkedSeries" type="checkbox" :value="item.id"
+                      :aria-label="t('Выбрать серию «{name}»', { name: item.title })" />
                     <RouterLink class="series-title-link" :to="seriesPath(item)">
                       {{ item.title }}
                     </RouterLink>
                   </h3>
                   <div class="series-card-actions">
+                    <button v-if="folders.length" type="button" class="ghost-btn" @click="folderPicker.open(item.id)">{{ t('Папки') }}</button>
                     <button
                       type="button"
                       class="ghost-btn"
@@ -1542,6 +1603,7 @@ function toggleMobileFilters() {
       </div>
     </div>
   </div>
+  <FolderPicker ref="folderPicker" @saved="foldersSaved" />
 </template>
 
 <style scoped>
@@ -1575,6 +1637,7 @@ function toggleMobileFilters() {
 }
 
 .journal-header h1 {
+  overflow-wrap: anywhere;
   margin: 0;
   font-size: 36px;
   letter-spacing: -0.03em;
@@ -1582,6 +1645,7 @@ function toggleMobileFilters() {
 
 .header-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -1612,6 +1676,28 @@ function toggleMobileFilters() {
 .filter-group h3 {
   margin: 0 0 10px;
   font-size: 19px;
+}
+
+.folder-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.folder-link:hover {
+  background: #edf1ec;
+}
+
+.folder-link[aria-current="page"] {
+  background: #ddeee4;
+  color: #335e49;
+  font-weight: 700;
 }
 
 .chip-row {
