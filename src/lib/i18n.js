@@ -4,6 +4,19 @@ const LOCALE_KEY = 'pj_locale'
 const SUPPORTED_LOCALES = ['ru', 'en']
 
 const en = {
+  'Параметры запроса': 'Request parameters',
+  'Серия создаётся приватной. Опубликовать её можно позже в журнале.': 'The series starts private. You can publish it later in your journal.',
+  'Требуется подтверждённый email. Сохраните поле token из ответа на запрос входа в переменной PHOTOLOG_TOKEN.': 'A verified email is required. Set PHOTOLOG_TOKEN to the token returned by the login request.',
+  'Название серии, обязательно': 'Series title, required',
+  'Минимум одно фото. Повторите поле для каждого файла.': 'At least one photo. Repeat this field for each file.',
+  'Описание, необязательно': 'Description, optional',
+  'Необязательный уникальный ID серии для защиты от повторной загрузки.': 'Optional unique series ID to prevent duplicate imports.',
+  'Пропустите оба поля папки.': 'Omit both folder fields.',
+  'Поездка': 'Trip',
+  'Скопировать cURL': 'Copy cURL',
+  'Скопировано': 'Copied',
+  'Скопируйте выделенный текст вручную.': 'Copy the selected text manually.',
+  'Закрыть': 'Close',
   'Папки': 'Folders',
   'Все серии': 'All series',
   'Без папки': 'Unfiled',

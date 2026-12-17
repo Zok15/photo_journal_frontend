@@ -3,7 +3,9 @@ import { onMounted, ref } from 'vue'
 import { api } from '../lib/api'
 import { t, currentLocale } from '../lib/i18n'
 import { folders, loadFolders, folderLoadFailed } from '../lib/folders'
+import ImportParameters from './ImportParameters.vue'
 
+const parameters = ref(null)
 const name = ref('')
 const keys = ref([])
 const error = ref('')
@@ -81,10 +83,15 @@ function revoke(key) {
     <div v-for="(folder, i) in folders" :key="folder.id" class="row">
       <RouterLink :to="{ path: '/series', query: { folder: folder.id } }">{{ folder.name }} ({{ folder.series_count }})</RouterLink>
       <code :title="t('Ключ папки')">{{ folder.slug }}</code>
+      <button type="button" @click="parameters.open(folder)">{{ t('Параметры запроса') }}</button>
       <button :disabled="!i" :aria-label="t('Выше')" @click="move(i, -1)">↑</button>
       <button :disabled="i === folders.length - 1" :aria-label="t('Ниже')" @click="move(i, 1)">↓</button>
       <button @click="rename(folder)">{{ t('Переименовать') }}</button>
       <button @click="remove(folder)">{{ t('Удалить') }}</button>
+    </div>
+    <div class="row">
+      <strong>{{ t('Без папки') }}</strong>
+      <button type="button" @click="parameters.open()">{{ t('Параметры запроса') }}</button>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
   </fieldset>
@@ -98,6 +105,7 @@ function revoke(key) {
       <button @click="revoke(key)">{{ t('Отозвать') }}</button>
     </div>
   </fieldset>
+  <ImportParameters ref="parameters" />
 </template>
 
 <style scoped>
