@@ -13,6 +13,7 @@ const en = {
   'Необязательный уникальный ID серии для защиты от повторной загрузки.': 'Optional unique series ID to prevent duplicate imports.',
   'Пропустите оба поля папки.': 'Omit both folder fields.',
   'Поездка': 'Trip',
+  'Первый день поездки': 'First day of the trip',
   'Скопировать cURL': 'Copy cURL',
   'Скопировано': 'Copied',
   'Скопируйте выделенный текст вручную.': 'Copy the selected text manually.',

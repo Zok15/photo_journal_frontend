@@ -14,6 +14,7 @@ const command = computed(() => [
   '-H "Authorization: Bearer $PHOTOLOG_TOKEN"',
   "-H 'Accept: application/json'",
   "-F 'title=" + t('Поездка') + "'",
+  "-F 'description=" + t('Первый день поездки') + "'",
   ...(folder.value ? ["-F 'folder_key=" + folder.value.slug + "'"] : []),
   "-F 'photos[]=@photo.jpg'",
 ].join(' \\\n  '))
