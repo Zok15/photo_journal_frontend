@@ -6,22 +6,19 @@ import { folders, loadFolders } from '../lib/folders'
 
 const emit = defineEmits(['saved'])
 const dialog = ref(null)
-const seriesIds = ref([])
-const bulk = ref(false)
+const seriesId = ref(null)
 const selected = ref([])
 const busy = ref(false)
 const failed = ref(false)
 
-async function open(ids) {
-  bulk.value = Array.isArray(ids)
-  seriesIds.value = bulk.value ? [...ids] : [ids]
+async function open(id) {
+  seriesId.value = id
   selected.value = []
   failed.value = false
   dialog.value.showModal()
-  if (bulk.value) return
   busy.value = true
   try {
-    const { data } = await api.get('/series/' + ids + '/folders')
+    const { data } = await api.get('/series/' + id + '/folders')
     selected.value = data.folder_ids
   } catch {
     failed.value = true
@@ -33,12 +30,7 @@ async function open(ids) {
 async function save() {
   busy.value = true
   try {
-    const payload = { folder_ids: selected.value }
-    if (bulk.value) {
-      await api.post('/folders/assign', { ...payload, series_ids: seriesIds.value })
-    } else {
-      await api.put('/series/' + seriesIds.value[0] + '/folders', payload)
-    }
+    await api.put('/series/' + seriesId.value + '/folders', { folder_ids: selected.value })
     dialog.value.close()
     loadFolders()
     emit('saved')
@@ -55,7 +47,7 @@ defineExpose({ open })
 <template>
   <dialog ref="dialog" aria-labelledby="folder-heading" @cancel="busy && $event.preventDefault()">
     <form @submit.prevent="save">
-      <h2 id="folder-heading">{{ bulk ? t('Добавить в папки') : t('Папки серии') }}</h2>
+      <h2 id="folder-heading">{{ t('Папки серии') }}</h2>
       <p v-if="failed" role="alert">{{ t('Не удалось обновить папки. Попробуйте ещё раз.') }}</p>
       <p v-else-if="busy">{{ t('Загрузка...') }}</p>
       <div v-else class="choices">
@@ -66,7 +58,7 @@ defineExpose({ open })
       </div>
       <footer>
         <button type="button" :disabled="busy" @click="dialog.close()">{{ t('Отмена') }}</button>
-        <button :disabled="busy || failed || (bulk && !selected.length)">{{ t('Сохранить') }}</button>
+        <button :disabled="busy || failed">{{ t('Сохранить') }}</button>
       </footer>
     </form>
   </dialog>

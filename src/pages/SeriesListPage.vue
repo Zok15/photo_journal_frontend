@@ -52,7 +52,6 @@ const MOBILE_SERIES_TAGS_COLLAPSED_COUNT = 6
 const route = useRoute()
 const router = useRouter()
 const folderPicker = ref(null)
-const checkedSeries = ref([])
 const folder = computed(() => /^(none|[1-9][0-9]*)$/.test(route.query.folder) ? route.query.folder : undefined)
 const folderLinks = computed(() => [
   { value: undefined, name: t('Все серии') },
@@ -64,7 +63,6 @@ const folderTitle = computed(() => folder.value === 'none'
   : folders.value.find(f => f.id === Number(folder.value))?.name)
 
 function foldersSaved() {
-  checkedSeries.value = []
   if (!folder.value) return
   loadAvailableTags()
   loadSeries(page.value)
@@ -1050,7 +1048,6 @@ async function loadSeries(targetPage = 1, options = {}) {
         page.value = data.last_page
         return
       }
-      checkedSeries.value = checkedSeries.value.filter(id => items.some(item => item.id === id))
       const previousItems = series.value
       const previousPreviewSignature = buildSeriesPreviewSignature(previousItems)
       const nextPreviewSignature = buildSeriesPreviewSignature(items)
@@ -1157,7 +1154,6 @@ onBeforeUnmount(() => {
 })
 
 watch(folder, () => {
-  checkedSeries.value = []
   fetchedTags.value = []
   tagParents.value = {}
   loadAvailableTags()
@@ -1228,9 +1224,6 @@ function toggleMobileFilters() {
         <h1>{{ folderTitle || journalTitle || '\u00A0' }}</h1>
 
         <div class="header-actions">
-          <button v-if="checkedSeries.length" type="button" class="ghost-btn" @click="folderPicker.open(checkedSeries)">
-            {{ t('Добавить в папки') }} ({{ checkedSeries.length }})
-          </button>
           <button v-if="canCreateSeries" type="button" class="primary-btn" @click="showCreateForm = !showCreateForm">
             {{ showCreateForm ? t('Закрыть форму') : t('Новая серия') }}
           </button>
@@ -1460,8 +1453,6 @@ function toggleMobileFilters() {
               <header class="series-card-header">
                 <div class="series-card-heading">
                   <h3>
-                    <input v-if="folders.length" v-model="checkedSeries" type="checkbox" :value="item.id"
-                      :aria-label="t('Выбрать серию «{name}»', { name: item.title })" />
                     <RouterLink class="series-title-link" :to="seriesPath(item)">
                       {{ item.title }}
                     </RouterLink>

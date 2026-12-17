@@ -100,12 +100,13 @@ function revoke(key) {
     <div v-for="key in keys" :key="key.id" class="row">
       <strong>{{ key.name }}</strong>
       <code>{{ key.slug }}</code>
-      <span>{{ key.folder_id ? (folders.find(f => f.id === key.folder_id)?.name || 'ID ' + key.folder_id) : t('Все папки') }}</span>
+      <span v-if="key.unfiled_only">{{ t('Без папки') }}</span>
+      <span v-else>{{ key.folder_id ? (folders.find(f => f.id === key.folder_id)?.name || 'ID ' + key.folder_id) : t('Все папки') }}</span>
       <small>{{ t('Последнее использование') }} · {{ key.last_used_at ? new Date(key.last_used_at).toLocaleString(currentLocale) : '—' }}</small>
       <button @click="revoke(key)">{{ t('Отозвать') }}</button>
     </div>
   </fieldset>
-  <ImportParameters ref="parameters" />
+  <ImportParameters ref="parameters" @issued="run(loadKeys)" />
 </template>
 
 <style scoped>

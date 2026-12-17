@@ -2004,6 +2004,7 @@ watch(() => route.params.slug, () => {
 
 .series-header h1 {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: 48px;
   line-height: 1.04;
   letter-spacing: -0.03em;
@@ -2019,6 +2020,8 @@ watch(() => route.params.slug, () => {
 
 .series-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
   align-items: center;
 }
@@ -2468,6 +2471,17 @@ watch(() => route.params.slug, () => {
   color: #87520b;
 }
 
+@media (max-width: 1024px) {
+  .series-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .series-actions {
+    justify-content: flex-start;
+  }
+}
+
 @media (max-width: 680px) {
   .series-page {
     padding: 10px 0 20px;
@@ -2482,9 +2496,21 @@ watch(() => route.params.slug, () => {
     font-size: 32px;
   }
 
-  .series-header {
-    flex-direction: column;
-    align-items: flex-start;
+  .series-actions {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: stretch;
+  }
+
+  .series-actions button {
+    min-height: 44px;
+    padding: 6px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+
+  .series-actions button:not(.icon-btn) {
+    grid-column: span 2;
   }
 
   .series-description {

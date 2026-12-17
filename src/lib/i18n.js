@@ -5,13 +5,7 @@ const SUPPORTED_LOCALES = ['ru', 'en']
 
 const en = {
   'Параметры запроса': 'Request parameters',
-  'Серия создаётся приватной. Опубликовать её можно позже в журнале.': 'The series starts private. You can publish it later in your journal.',
-  'Требуется подтверждённый email. Сохраните поле token из ответа на запрос входа в переменной PHOTOLOG_TOKEN.': 'A verified email is required. Set PHOTOLOG_TOKEN to the token returned by the login request.',
-  'Название серии, обязательно': 'Series title, required',
-  'Минимум одно фото. Повторите поле для каждого файла.': 'At least one photo. Repeat this field for each file.',
-  'Описание, необязательно': 'Description, optional',
-  'Необязательный уникальный ID серии для защиты от повторной загрузки.': 'Optional unique series ID to prevent duplicate imports.',
-  'Пропустите оба поля папки.': 'Omit both folder fields.',
+  'Не удалось получить токен импорта.': 'Could not retrieve the import token.',
   'Поездка': 'Trip',
   'Первый день поездки': 'First day of the trip',
   'Скопировать cURL': 'Copy cURL',
@@ -22,8 +16,6 @@ const en = {
   'Все серии': 'All series',
   'Без папки': 'Unfiled',
   'Папки серии': 'Series folders',
-  'Добавить в папки': 'Add to folders',
-  'Выбрать серию «{name}»': 'Select series “{name}”',
   'Название папки': 'Folder name',
   'Создать папку': 'Create folder',
   'Выше': 'Move up',
