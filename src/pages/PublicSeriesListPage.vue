@@ -330,92 +330,43 @@ function clearAuthorFilter() {
   loadPublicSeries(1)
 }
 
-function syncPageToQuery(targetPage) {
-  const currentQuery = route.query || {}
-  const nextQuery = { ...currentQuery }
-
-  if (selectedAuthorId.value) {
-    nextQuery.author_id = selectedAuthorId.value
-  } else {
-    delete nextQuery.author_id
+function seriesFilters(targetPage) {
+  const filters = {
+    search: search.value.trim(),
+    tag: selectedTags.value.join(','),
+    author_id: selectedAuthorId.value,
+    date_from: dateFrom.value,
+    date_to: dateTo.value,
+    date_field: dateField.value !== 'added' ? dateField.value : '',
+    sort: activeSort.value !== 'new' ? activeSort.value : '',
+    page: targetPage > 1 ? String(targetPage) : '',
   }
-
-  if (selectedTags.value.length) {
-    nextQuery.tag = selectedTags.value.join(',')
-  } else {
-    delete nextQuery.tag
-  }
-
-  if (targetPage > 1) {
-    nextQuery.page = String(targetPage)
-  } else {
-    delete nextQuery.page
-  }
-
-  const currentNormalized = JSON.stringify(Object.keys(currentQuery).sort().reduce((acc, key) => {
-    acc[key] = currentQuery[key]
-    return acc
-  }, {}))
-  const nextNormalized = JSON.stringify(Object.keys(nextQuery).sort().reduce((acc, key) => {
-    acc[key] = nextQuery[key]
-    return acc
-  }, {}))
-
-  if (currentNormalized === nextNormalized) {
-    return
-  }
-
-  skipNextRouteReload = true
-  router.replace({ query: nextQuery }).catch(() => {
-    skipNextRouteReload = false
-  })
+  return Object.fromEntries(Object.entries(filters).filter(([, value]) => value))
 }
 
+let loadRequestId = 0
+
 async function loadPublicSeries(targetPage = 1, options = {}) {
-  if (!options.fromRoute) {
-    syncPageToQuery(targetPage)
+  const requestId = ++loadRequestId
+  const filters = seriesFilters(targetPage)
+  if (!options.fromRoute && router.resolve({ query: filters }).fullPath !== route.fullPath) {
+    skipNextRouteReload = true
+    router.replace({ query: filters }).finally(() => {
+      skipNextRouteReload = false
+    })
   }
 
   loading.value = true
   error.value = ''
 
   try {
-    const params = {
-      per_page: 10,
-      page: targetPage,
-      preview_nonce: Date.now(),
-    }
-
-    const searchValue = search.value.trim()
-    if (searchValue) {
-      params.search = searchValue
-    }
-
-    if (selectedTags.value.length) {
-      params.tag = selectedTags.value.join(',')
-    }
-
-    if (selectedAuthorId.value) {
-      params.author_id = Number(selectedAuthorId.value)
-    }
-
-    if (dateFrom.value) {
-      params.date_from = dateFrom.value
-    }
-
-    if (dateTo.value) {
-      params.date_to = dateTo.value
-    }
-    if (dateField.value !== 'added') {
-      params.date_field = dateField.value
-    }
-
-    if (activeSort.value !== 'new') {
-      params.sort = activeSort.value
-    }
-
+    const params = { ...filters, per_page: 10, page: targetPage, preview_nonce: Date.now() }
     const { data } = await api.get('/public/series', { params })
 
+    if (requestId !== loadRequestId) return
+    if (targetPage > data.last_page) {
+      return await loadPublicSeries(data.last_page)
+    }
     series.value = Array.isArray(data?.data) ? data.data : []
     expandedSeriesTagCards.value = {}
     previewImageLoaded.value = {}
@@ -437,9 +388,9 @@ async function loadPublicSeries(targetPage = 1, options = {}) {
     }
     previewVersion.value = Date.now()
   } catch (e) {
-    error.value = e?.response?.data?.message || t('Failed to load public series.')
+    if (requestId === loadRequestId) error.value = e?.response?.data?.message || t('Failed to load public series.')
   } finally {
-    loading.value = false
+    if (requestId === loadRequestId) loading.value = false
   }
 }
 
@@ -491,6 +442,7 @@ function applyFiltersFromQuery(query = {}) {
 }
 
 onBeforeUnmount(() => {
+  loadRequestId++
   if (authorSuggestBlurTimerId !== null) {
     clearTimeout(authorSuggestBlurTimerId)
     authorSuggestBlurTimerId = null
@@ -504,6 +456,7 @@ onBeforeUnmount(() => {
 watch(
   () => route.fullPath,
   () => {
+    if (route.name !== 'series.public') return
     if (skipNextRouteReload) {
       skipNextRouteReload = false
       return

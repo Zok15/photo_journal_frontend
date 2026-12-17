@@ -1,4 +1,5 @@
 <script setup>
+import { journalFolder, journalQuery, rememberSeriesList } from '../lib/seriesNavigation'
 import { onMounted, ref } from 'vue'
 import { api } from '../lib/api'
 import { t, currentLocale } from '../lib/i18n'
@@ -50,6 +51,7 @@ function remove(folder) {
   if (!window.confirm(t('Удалить папку «{name}»? Серии сохранятся. Привязанные ключи импорта будут отозваны.', { name: folder.name }))) return
   run(async () => {
     await api.delete('/folders/' + folder.id)
+    if (journalQuery.value.folder === String(folder.id)) rememberSeriesList(journalFolder())
     await Promise.all([loadFolders(), loadKeys()])
   })
 }
@@ -81,7 +83,7 @@ function revoke(key) {
       <button :disabled="!name">{{ t('Создать папку') }}</button>
     </form>
     <div v-for="(folder, i) in folders" :key="folder.id" class="row">
-      <RouterLink :to="{ path: '/series', query: { folder: folder.id } }">{{ folder.name }} ({{ folder.series_count }})</RouterLink>
+      <RouterLink :to="journalFolder(folder.id)">{{ folder.name }} ({{ folder.series_count }})</RouterLink>
       <code :title="t('Ключ папки')">{{ folder.slug }}</code>
       <button type="button" @click="parameters.open(folder)">{{ t('Параметры запроса') }}</button>
       <button :disabled="!i" :aria-label="t('Выше')" @click="move(i, -1)">↑</button>

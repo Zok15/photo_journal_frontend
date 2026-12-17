@@ -1,4 +1,5 @@
 <script setup>
+import { journalQuery } from '../lib/seriesNavigation'
 import FolderPicker from '../components/FolderPicker.vue'
 import { folders, loadFolders } from '../lib/folders'
 import { moderationLabel } from '../lib/moderation'
@@ -409,8 +410,6 @@ async function downloadWholeSeries() {
   }
 }
 
-// Возвращаем пользователя назад, если переход был внутри приложения.
-// Если истории нет, ведем на главную.
 function goBack() {
   const back = window.history.state?.back
   if (typeof back === 'string' && back.startsWith('/')) {
@@ -418,7 +417,7 @@ function goBack() {
     return
   }
 
-  router.push('/')
+  router.push(isAuthenticated.value ? { name: 'series.list', query: journalQuery.value } : '/')
 }
 
 function photoUrl(path) {
@@ -1198,7 +1197,12 @@ async function deleteSeries() {
     await deleteSeriesRequest(seriesKey)
     loadFolders()
     showDeleteSeriesModal.value = false
-    await router.push('/series')
+    const back = window.history.state?.back
+    if (back && ['series.list', 'series.public'].includes(router.resolve(back).name)) {
+      router.back()
+    } else {
+      await router.replace({ name: 'series.list', query: journalQuery.value })
+    }
   } catch (e) {
     deleteSeriesError.value = e?.response?.data?.message || t('Не удалось удалить серию.')
   } finally {

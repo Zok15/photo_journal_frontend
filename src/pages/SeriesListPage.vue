@@ -1,8 +1,9 @@
 <script setup>
+import { journalFolder } from '../lib/seriesNavigation'
 import FolderPicker from '../components/FolderPicker.vue'
 import { folders, loadFolders, unfiledCount } from '../lib/folders'
 import { moderationLabel } from '../lib/moderation'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useRoute, useRouter } from 'vue-router'
 import TagFilter from '../components/TagFilter.vue'
@@ -341,13 +342,18 @@ function applyRouteQuery(query) {
 
     const pickedDate = typeof query.date === 'string' ? query.date : ''
     selectedCalendarDate.value = pickedDate
+    if (pickedDate) {
+      const date = new Date(pickedDate + 'T00:00:00')
+      if (!Number.isNaN(date.getTime())) calendarMonthCursor.value = new Date(date.getFullYear(), date.getMonth(), 1)
+    }
     dateFrom.value = pickedDate ? '' : (typeof query.date_from === 'string' ? query.date_from : '')
     dateTo.value = pickedDate ? '' : (typeof query.date_to === 'string' ? query.date_to : '')
 
     const nextPage = Number.parseInt(String(query.page || '1'), 10)
     page.value = Number.isFinite(nextPage) && nextPage > 0 ? nextPage : 1
   } finally {
-    syncingQueryState.value = false
+    // Vue queues the filter and page watchers until the next render.
+    nextTick(() => { syncingQueryState.value = false })
   }
 }
 
@@ -355,23 +361,10 @@ function syncStateToQuery() {
   if (syncingQueryState.value) return
 
   const nextQuery = buildQueryState()
-  const currentQuery = route.query || {}
-
-  const currentNormalized = JSON.stringify(Object.keys(currentQuery).sort().reduce((acc, key) => {
-    acc[key] = currentQuery[key]
-    return acc
-  }, {}))
-  const nextNormalized = JSON.stringify(Object.keys(nextQuery).sort().reduce((acc, key) => {
-    acc[key] = nextQuery[key]
-    return acc
-  }, {}))
-
-  if (currentNormalized === nextNormalized) {
-    return
-  }
+  if (router.resolve({ query: nextQuery }).fullPath === route.fullPath) return
 
   skipNextRouteReload = true
-  router.replace({ query: nextQuery }).catch(() => {
+  router.replace({ query: nextQuery }).finally(() => {
     skipNextRouteReload = false
   })
 }
@@ -1044,7 +1037,7 @@ async function loadSeries(targetPage = 1, options = {}) {
         return merged
       })
     } else {
-      if (folder.value && targetPage > data.last_page) {
+      if (targetPage > data.last_page) {
         page.value = data.last_page
         return
       }
@@ -1160,12 +1153,13 @@ watch(folder, () => {
 })
 
 watch(() => route.query, (query) => {
-  applyRouteQuery(query)
+  if (route.name !== 'series.list') return
   if (skipNextRouteReload) {
     skipNextRouteReload = false
     return
   }
 
+  applyRouteQuery(query)
   loadSeries(page.value)
 })
 
@@ -1371,7 +1365,7 @@ function toggleMobileFilters() {
               v-for="link in folderLinks"
               :key="link.value ?? 'all'"
               class="folder-link"
-              :to="{ path: '/series', query: { folder: link.value } }"
+              :to="journalFolder(link.value)"
               :aria-current-value="folder === link.value ? 'page' : 'false'"
               @click="showMobileFilters = false"
             >

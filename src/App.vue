@@ -1,4 +1,5 @@
 <script setup>
+import { journalQuery, galleryQuery } from './lib/seriesNavigation'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from './lib/api'
@@ -221,7 +222,7 @@ watch(
           </button>
         </div>
 
-        <RouterLink to="/public/series" class="public-link">{{ t('Галерея') }}</RouterLink>
+        <RouterLink :to="{ name: 'series.public', query: galleryQuery }" class="public-link">{{ t('Галерея') }}</RouterLink>
         <RouterLink v-if="!signedIn" to="/login" class="nav-link">{{ t('Вход') }}</RouterLink>
         <RouterLink v-if="!signedIn" to="/register" class="nav-link">{{ t('Регистрация') }}</RouterLink>
 
@@ -237,7 +238,7 @@ watch(
           </button>
 
           <div v-if="userMenuOpen" class="user-menu-dropdown">
-            <RouterLink to="/series" class="user-menu-item" @click="onUserMenuAction">{{ journalMenuLabel }}</RouterLink>
+            <RouterLink :to="{ name: 'series.list', query: journalQuery }" class="user-menu-item" @click="onUserMenuAction">{{ journalMenuLabel }}</RouterLink>
             <RouterLink to="/profile" class="user-menu-item" @click="onUserMenuAction">{{ t('Профиль') }}</RouterLink>
             <button type="button" class="user-menu-item user-menu-item--danger" @click="logout">{{ t('Выход') }}</button>
           </div>

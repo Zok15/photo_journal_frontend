@@ -10,6 +10,7 @@ import SeriesListPage from '../pages/SeriesListPage.vue'
 import SeriesViewPage from '../pages/SeriesViewPage.vue'
 import HomePage from '../pages/HomePage.vue'
 import PublicSeriesListPage from '../pages/PublicSeriesListPage.vue'
+import { rememberSeriesList } from '../lib/seriesNavigation'
 import { getToken } from '../lib/session'
 
 const routes = [
@@ -173,6 +174,10 @@ router.beforeEach((to) => {
   }
 
   return true
+})
+
+router.afterEach((to, from, failure) => {
+  if (!failure) rememberSeriesList(to)
 })
 
 export default router

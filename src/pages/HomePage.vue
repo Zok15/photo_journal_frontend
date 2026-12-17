@@ -1,4 +1,5 @@
 <script setup>
+import { journalQuery, galleryQuery } from '../lib/seriesNavigation'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { api } from '../lib/api'
@@ -437,9 +438,9 @@ watch(
         </p>
 
         <div class="hero-actions">
-          <RouterLink v-if="signedIn" to="/series" class="primary-btn">{{ t('Перейти в мой журнал') }}</RouterLink>
+          <RouterLink v-if="signedIn" :to="{ name: 'series.list', query: journalQuery }" class="primary-btn">{{ t('Перейти в мой журнал') }}</RouterLink>
           <button v-else type="button" class="primary-btn" @click="openCreateSeriesPrompt">{{ t('Создать серию') }}</button>
-          <RouterLink to="/public/series" class="ghost-btn">{{ t('Открыть галерею') }}</RouterLink>
+          <RouterLink :to="{ name: 'series.public', query: galleryQuery }" class="ghost-btn">{{ t('Открыть галерею') }}</RouterLink>
         </div>
 
         <ul class="hero-metrics">
@@ -533,7 +534,7 @@ watch(
     <section class="showcase reveal reveal--five">
       <div class="showcase-head">
         <h2>{{ t('Галерея') }}</h2>
-        <RouterLink to="/public/series" class="showcase-all">{{ t('Смотреть все') }}</RouterLink>
+        <RouterLink :to="{ name: 'series.public', query: galleryQuery }" class="showcase-all">{{ t('Смотреть все') }}</RouterLink>
       </div>
 
       <p v-if="featuredLoading" class="state-text">{{ t('Загрузка...') }}</p>

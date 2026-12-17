@@ -1,4 +1,5 @@
 <script setup>
+import { journalQuery } from '../lib/seriesNavigation'
 import FolderSettings from '../components/FolderSettings.vue'
 import { onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
@@ -119,7 +120,7 @@ onMounted(() => {
           <button type="submit" class="primary-btn" :disabled="saving">
             {{ saving ? t('Сохраняем...') : t('Сохранить') }}
           </button>
-          <RouterLink class="ghost-btn" to="/series">{{ t('Назад') }}</RouterLink>
+          <RouterLink class="ghost-btn" :to="{ name: 'series.list', query: journalQuery }">{{ t('Назад') }}</RouterLink>
         </div>
       </form>
       <FolderSettings v-if="!loading" />
