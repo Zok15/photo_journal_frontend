@@ -2073,7 +2073,7 @@ watch(() => route.params.slug, () => {
 .series-description {
   margin: 16px 0 18px;
   font-size: 19px;
-  line-height: 1.42;
+  line-height: 1.7;
   color: #4b574f;
 }
 

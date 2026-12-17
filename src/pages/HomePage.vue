@@ -1106,7 +1106,7 @@ watch(
 .description {
   margin: 8px 0 0;
   color: #4e5f56;
-  line-height: 1.4;
+  line-height: 1.7;
 }
 
 .reveal {

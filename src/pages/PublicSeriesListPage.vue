@@ -1036,6 +1036,7 @@ watch(searchInput, (value) => {
 
 .series-desc {
   margin: 10px 0;
+  line-height: 1.7;
   font-size: 17px;
   color: #4b574f;
 }

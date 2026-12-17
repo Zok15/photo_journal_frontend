@@ -2098,6 +2098,7 @@ function toggleMobileFilters() {
 
 .series-desc {
   margin: 12px 0;
+  line-height: 1.7;
   color: #4b574f;
   font-size: 18px;
 }
